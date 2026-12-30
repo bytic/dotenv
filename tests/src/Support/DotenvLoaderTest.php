@@ -119,6 +119,25 @@ class DotenvLoaderTest extends AbstractTest
         static::assertSame('0', $_SERVER['APP_DEBUG']);
     }
 
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testSystemVariablesWinWhenPhpDoesNotListThem()
+    {
+        foreach (['TEST_STRING' => 'system', 'NOT_IN_THE_FILE' => 'other'] as $name => $value) {
+            putenv($name . '=' . $value);
+            unset($_ENV[$name], $_SERVER[$name]);
+        }
+
+        DotenvLoader::safeLoad(new Application());
+
+        static::assertSame('system', $_ENV['TEST_STRING']);
+        static::assertSame('system', env('TEST_STRING'));
+        static::assertSame('system-var', env('TEST_VAR'));
+        static::assertArrayNotHasKey('NOT_IN_THE_FILE', $_ENV);
+    }
+
     public function testInvalidFileIsReportedAndTerminates()
     {
         $code = 'require ' . var_export(TEST_BASE_PATH . '/bootstrap.php', true) . ';'
