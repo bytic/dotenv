@@ -35,6 +35,9 @@ jobs:
       - name: Select Symfony version
         run: composer require --no-update "symfony/console:${{ matrix.symfony }}" "symfony/dotenv:${{ matrix.symfony }}"
       - name: Install dependencies
+        env:
+          # The last releases for PHP 7.2 and 8.0 have security advisories, and Composer refuses them otherwise
+          COMPOSER_NO_SECURITY_BLOCKING: ${{ (matrix.php == '7.2' || matrix.php == '8.0') && '1' || '0' }}
         run: composer update --no-interaction --prefer-dist --no-progress
       - name: Run tests
         run: vendor/bin/phpunit
