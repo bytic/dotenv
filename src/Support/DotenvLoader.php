@@ -67,6 +67,7 @@ class DotenvLoader
     {
         $dotenv = new Dotenv();
         $path = $app->environmentFilePath();
+        static::readSystemVariables($path);
 
         if (method_exists($dotenv, 'bootEnv')) {
             $dotenv->bootEnv($path);
@@ -88,6 +89,35 @@ class DotenvLoader
         $_SERVER += $_ENV;
         $debug = $_SERVER['APP_DEBUG'] ?? ($_SERVER['APP_ENV'] !== 'prod');
         $_SERVER['APP_DEBUG'] = $_ENV['APP_DEBUG'] = (int) $debug || (!is_bool($debug) && filter_var($debug, FILTER_VALIDATE_BOOLEAN)) ? '1' : '0';
+    }
+
+    /**
+     * Web servers can leave the environment variables of the system out of $_SERVER, and PHP fills
+     * $_ENV only with "E" in variables_order. Symfony then does not see them, and the file would win.
+     * Only the names in the environment files are read, so that no other variable shows up in $_ENV.
+     */
+    protected static function readSystemVariables(string $path)
+    {
+        $names = ['APP_ENV', 'APP_DEBUG'];
+        foreach (glob($path . '*') ?: [] as $file) {
+            $pattern = '.php' === substr($file, -4)
+                ? '/^\s*[\'"]([A-Za-z_]\w*)[\'"]\s*=>/m'
+                : '/^\s*(?:export\s+)?([A-Za-z_]\w*)=/m';
+            if (is_file($file) && is_readable($file) && preg_match_all($pattern, (string) file_get_contents($file), $matches)) {
+                $names = array_merge($names, $matches[1]);
+            }
+        }
+
+        foreach (array_unique($names) as $name) {
+            // With CGI, HTTP_* variables come from the headers of the request
+            if (isset($_ENV[$name]) || isset($_SERVER[$name]) || 0 === strpos($name, 'HTTP_')) {
+                continue;
+            }
+            $value = getenv($name);
+            if (false !== $value) {
+                $_ENV[$name] = $_SERVER[$name] = $value;
+            }
+        }
     }
 
     /**
