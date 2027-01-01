@@ -112,6 +112,40 @@ class DotenvLoaderTest extends AbstractTest
      * @runInSeparateProcess
      * @preserveGlobalState disabled
      */
+    public function testConsoleCanTurnDebugOff()
+    {
+        $this->setEnvironment('test');
+        $_SERVER['argv'] = ['console', '--no-debug'];
+
+        DotenvLoader::safeLoad($this->layeredApplication(true));
+
+        static::assertSame('0', $_SERVER['APP_DEBUG']);
+    }
+
+    /**
+     * @dataProvider dataDefaultDebug
+     *
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testDebugDefaultsToOffInProduction($environment, $debug)
+    {
+        $this->setEnvironment($environment);
+
+        DotenvLoader::safeLoad($this->layeredApplication());
+
+        static::assertSame($debug, $_SERVER['APP_DEBUG']);
+    }
+
+    public function dataDefaultDebug()
+    {
+        return [['prod', '0'], ['production', '0'], ['test', '1'], [null, '1']];
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
     public function testBootLoadsCompiledEnvironmentAndNormalizesDebug()
     {
         unset($_SERVER['APP_ENV'], $_ENV['APP_ENV'], $_SERVER['APP_DEBUG'], $_ENV['APP_DEBUG']);

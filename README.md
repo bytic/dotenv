@@ -4,7 +4,7 @@ A backwards-compatible wrapper for [Symfony Dotenv](https://symfony.com/doc/curr
 
 ## Requirements
 
-PHP 7.2.5 or later and Symfony Dotenv and Console 5, 6, 7 or 8. Each Symfony major has its own PHP requirements; in particular, Symfony 8 requires PHP 8.4 or later. Composer selects compatible versions for your PHP version.
+PHP 7.2.5 or later and Symfony Dotenv 5.1 or later and Console 5 or later, up to version 8. Each Symfony major has its own PHP requirements; in particular, Symfony 8 requires PHP 8.4 or later. Composer selects compatible versions for your PHP version.
 
 ## Usage
 
@@ -37,13 +37,15 @@ The files are loaded like in Symfony. Each file overrides the ones before it:
 
 `.env` must exist (or `.env.dist`); the other files are optional. Real environment variables always win over all the files. Commit `.env` and `.env.<environment>`, and ignore the files ending in `.local`.
 
-The environment comes from the real `APP_ENV` variable, or else from `.env` or `.env.local`. If the application has a `runningInConsole()` method that returns true, the `--env` option sets `APP_ENV`.
+The environment comes from the real `APP_ENV` variable, or else from `.env` or `.env.local`. If the application has a `runningInConsole()` method that returns true, `--env` sets `APP_ENV` and `--no-debug` sets `APP_DEBUG` to `0`.
+
+When `APP_DEBUG` is not set, it is `0` in the `prod` and `production` environments and `1` in the others.
 
 Use `useEnvironmentPath($path)` and `loadEnvironmentFrom($file)` to change the folder or the base file. Invalid environment files are reported to stderr and end the process with exit code 1.
 
 ### Upgrading from 4.0
 
-When `.env.<APP_ENV>` existed, 4.0 loaded it instead of `.env`. Now it is loaded on top of `.env`, so `.env` has to exist, and values that are only in `.env` are also set. `--env` now sets `APP_ENV`, also when there is no file for that environment.
+When `.env.<APP_ENV>` existed, 4.0 loaded it instead of `.env`. Now it is loaded on top of `.env`, so `.env` has to exist, and values that are only in `.env` are also set. `--env` now sets `APP_ENV`, also when there is no file for that environment. In `production`, debug is now off when `APP_DEBUG` is not set; before, only `prod` turned it off.
 
 ## Development
 

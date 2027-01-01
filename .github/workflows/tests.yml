@@ -12,7 +12,7 @@ jobs:
       matrix:
         include:
           - php: '7.2'
-            symfony: '~5.0.0'
+            symfony: '~5.1.0'
           - php: '7.2'
             symfony: '^5.4'
           - php: '8.0'

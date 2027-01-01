@@ -20,7 +20,7 @@ class DotenvLoader
      */
     public static function safeLoad($app)
     {
-        static::setEnvironmentFromConsole($app);
+        static::readConsoleOptions($app);
 
         try {
             static::createDotenv($app);
@@ -30,25 +30,29 @@ class DotenvLoader
     }
 
     /**
-     * In the console, the --env option sets APP_ENV, like in a Symfony application.
+     * In the console, --env sets APP_ENV and --no-debug turns APP_DEBUG off, like in symfony/runtime.
+     * The short -e is left out, because the migration commands use it for their own environment.
      *
      * @param HasEnviroment $app
      *
      * @return void
      */
-    protected static function setEnvironmentFromConsole($app)
+    protected static function readConsoleOptions($app)
     {
         if (!method_exists($app, 'runningInConsole') || !$app->runningInConsole()) {
             return;
         }
 
-        $environment = (new ArgvInput())->getParameterOption('--env', null, true);
-        if (!is_string($environment) || '' === $environment) {
-            return;
+        $input = new ArgvInput();
+
+        $environment = $input->getParameterOption('--env', null, true);
+        if (is_string($environment) && '' !== $environment) {
+            putenv('APP_ENV=' . $_SERVER['APP_ENV'] = $_ENV['APP_ENV'] = $environment);
         }
 
-        putenv('APP_ENV=' . $environment);
-        $_SERVER['APP_ENV'] = $_ENV['APP_ENV'] = $environment;
+        if ($input->hasParameterOption('--no-debug', true)) {
+            putenv('APP_DEBUG=' . $_SERVER['APP_DEBUG'] = $_ENV['APP_DEBUG'] = '0');
+        }
     }
 
     /**
@@ -58,30 +62,13 @@ class DotenvLoader
      */
     protected static function createDotenv($app)
     {
-        $dotenv = new Dotenv();
         $path = $app->environmentFilePath();
         static::readSystemVariables($path);
 
-        if (method_exists($dotenv, 'bootEnv')) {
-            $dotenv->bootEnv($path);
-
-            return;
-        }
-
-        // Symfony 5.0 predates bootEnv(); preserve its default boot behavior.
-        $compiledPath = $path . '.local.php';
-        $compiled = is_file($compiledPath) ? include $compiledPath : null;
-        $currentEnvironment = $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? null;
-
-        if (is_array($compiled) && (!isset($compiled['APP_ENV']) || $currentEnvironment === null || $currentEnvironment === $compiled['APP_ENV'])) {
-            $dotenv->populate($compiled);
-        } else {
-            $dotenv->loadEnv($path);
-        }
-
-        $_SERVER += $_ENV;
-        $debug = $_SERVER['APP_DEBUG'] ?? ($_SERVER['APP_ENV'] !== 'prod');
-        $_SERVER['APP_DEBUG'] = $_ENV['APP_DEBUG'] = (int) $debug || (!is_bool($debug) && filter_var($debug, FILTER_VALIDATE_BOOLEAN)) ? '1' : '0';
+        // Without APP_DEBUG, Symfony turns debug on outside of these environments
+        (new Dotenv())
+            ->setProdEnvs(['prod', 'production'])
+            ->bootEnv($path);
     }
 
     /**
