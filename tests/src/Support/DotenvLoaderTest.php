@@ -26,60 +26,86 @@ class DotenvLoaderTest extends AbstractTest
     }
 
     /**
+     * @dataProvider dataFilesForEnvironment
+     *
      * @runInSeparateProcess
      * @preserveGlobalState disabled
      */
-    public function testAppEnvironmentSelectsAnExistingFile()
+    public function testFilesAreLoadedInSymfonyOrder($environment, array $expected)
     {
-        $_SERVER['APP_ENV'] = $_ENV['APP_ENV'] = 'compat-app';
-        $application = new Application();
+        $this->setEnvironment($environment);
+        $application = $this->layeredApplication();
 
         DotenvLoader::safeLoad($application);
 
-        static::assertSame('.env.compat-app', $application->environmentFile());
-        static::assertSame('app', $_ENV['BYTIC_COMPAT_VALUE']);
+        static::assertSame('.env', $application->environmentFile());
+        foreach ($expected as $name => $value) {
+            static::assertSame($value, $_ENV[$name], $name);
+        }
+    }
+
+    public function dataFilesForEnvironment()
+    {
+        return [
+            'APP_ENV from .env' => [null, [
+                'APP_ENV' => 'dev', 'BASE' => 'env', 'LOCAL' => 'local', 'ENVIRONMENT' => 'local', 'MACHINE' => 'local',
+            ]],
+            'test ignores .env.local' => ['test', [
+                'APP_ENV' => 'test', 'BASE' => 'env', 'LOCAL' => 'env', 'ENVIRONMENT' => 'test', 'MACHINE' => 'test.local',
+            ]],
+            'other environment' => ['stage', [
+                'APP_ENV' => 'stage', 'BASE' => 'env', 'LOCAL' => 'local', 'ENVIRONMENT' => 'stage', 'MACHINE' => 'stage.local',
+            ]],
+            'environment without files' => ['missing', [
+                'APP_ENV' => 'missing', 'BASE' => 'env', 'LOCAL' => 'local', 'ENVIRONMENT' => 'local', 'MACHINE' => 'local',
+            ]],
+        ];
     }
 
     /**
      * @runInSeparateProcess
      * @preserveGlobalState disabled
      */
-    public function testConsoleEnvironmentTakesPrecedenceWhenFileExists()
+    public function testRealVariablesWinOverAllFiles()
     {
-        $_SERVER['APP_ENV'] = $_ENV['APP_ENV'] = 'compat-app';
-        $_SERVER['argv'] = ['console', '--env=compat-cli'];
-        $application = new class() extends Application {
-            public function runningInConsole()
-            {
-                return true;
-            }
-        };
+        $this->setEnvironment('test');
+        $_SERVER['MACHINE'] = $_ENV['MACHINE'] = 'real';
 
-        DotenvLoader::safeLoad($application);
+        DotenvLoader::safeLoad($this->layeredApplication());
 
-        static::assertSame('.env.compat-cli', $application->environmentFile());
-        static::assertSame('cli', $_ENV['BYTIC_COMPAT_VALUE']);
+        static::assertSame('real', $_ENV['MACHINE']);
+        static::assertSame('test', $_ENV['ENVIRONMENT']);
     }
 
     /**
      * @runInSeparateProcess
      * @preserveGlobalState disabled
      */
-    public function testMissingConsoleEnvironmentFallsBackToAppEnvironment()
+    public function testConsoleOptionSetsTheEnvironment()
     {
-        $_SERVER['APP_ENV'] = $_ENV['APP_ENV'] = 'compat-app';
-        $_SERVER['argv'] = ['console', '--env=missing'];
-        $application = new class() extends Application {
-            public function runningInConsole()
-            {
-                return true;
-            }
-        };
+        $this->setEnvironment('stage');
+        $_SERVER['argv'] = ['console', '--env=test'];
 
-        DotenvLoader::safeLoad($application);
+        DotenvLoader::safeLoad($this->layeredApplication(true));
 
-        static::assertSame('.env.compat-app', $application->environmentFile());
-        static::assertSame('app', $_ENV['BYTIC_COMPAT_VALUE']);
+        static::assertSame('test', $_SERVER['APP_ENV']);
+        static::assertSame('env', $_ENV['BASE']);
+        static::assertSame('test', $_ENV['ENVIRONMENT']);
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testConsoleOptionIsIgnoredOutsideTheConsole()
+    {
+        $this->setEnvironment('stage');
+        $_SERVER['argv'] = ['console', '--env=test'];
+
+        DotenvLoader::safeLoad($this->layeredApplication());
+
+        static::assertSame('stage', $_SERVER['APP_ENV']);
+        static::assertSame('stage', $_ENV['ENVIRONMENT']);
     }
 
     /**
@@ -150,5 +176,33 @@ class DotenvLoaderTest extends AbstractTest
 
         static::assertSame(1, $status);
         static::assertStringContainsString('The environment file is invalid!', implode("\n", $output));
+    }
+
+    private function setEnvironment($environment)
+    {
+        unset($_SERVER['APP_ENV'], $_ENV['APP_ENV'], $_SERVER['APP_DEBUG'], $_ENV['APP_DEBUG']);
+        putenv('APP_ENV');
+        if (null !== $environment) {
+            $_SERVER['APP_ENV'] = $_ENV['APP_ENV'] = $environment;
+        }
+    }
+
+    private function layeredApplication($console = false)
+    {
+        $application = new class($console) extends Application {
+            private $console;
+
+            public function __construct($console)
+            {
+                $this->console = $console;
+            }
+
+            public function runningInConsole()
+            {
+                return $this->console;
+            }
+        };
+
+        return $application->useEnvironmentPath(TEST_FIXTURE_PATH . '/layers');
     }
 }

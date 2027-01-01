@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace ByTIC\Dotenv\Support;
 
 use ByTIC\Dotenv\HasEnv\HasEnviroment;
-use Nip\Utility\Env;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Dotenv\Dotenv;
@@ -21,7 +20,7 @@ class DotenvLoader
      */
     public static function safeLoad($app)
     {
-        static::checkForSpecificEnvironmentFile($app);
+        static::setEnvironmentFromConsole($app);
 
         try {
             static::createDotenv($app);
@@ -31,35 +30,29 @@ class DotenvLoader
     }
 
     /**
-     * Detect if a custom environment file matching the APP_ENV exists.
+     * In the console, the --env option sets APP_ENV, like in a Symfony application.
      *
      * @param HasEnviroment $app
      *
      * @return void
      */
-    protected static function checkForSpecificEnvironmentFile($app)
+    protected static function setEnvironmentFromConsole($app)
     {
-        if (method_exists($app, 'runningInConsole') && $app->runningInConsole()) {
-            if (($input = new ArgvInput())->hasParameterOption('--env')) {
-                if ($app->checkLoadEnvironmentFilePath(
-                    $app->environmentFile() . '.' . $input->getParameterOption('--env')
-                )) {
-                    return;
-                }
-            }
-        }
-
-        $environment = Env::get('APP_ENV');
-
-        if (!$environment) {
+        if (!method_exists($app, 'runningInConsole') || !$app->runningInConsole()) {
             return;
         }
 
-        $app->checkLoadEnvironmentFilePath($app->environmentFile() . '.' . $environment);
+        $environment = (new ArgvInput())->getParameterOption('--env', null, true);
+        if (!is_string($environment) || '' === $environment) {
+            return;
+        }
+
+        putenv('APP_ENV=' . $environment);
+        $_SERVER['APP_ENV'] = $_ENV['APP_ENV'] = $environment;
     }
 
     /**
-     * Create a Dotenv instance.
+     * Load .env, .env.local, .env.<APP_ENV> and .env.<APP_ENV>.local, each one over the previous ones.
      *
      * @param HasEnviroment $app
      */
